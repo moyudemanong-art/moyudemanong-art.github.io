@@ -1,0 +1,210 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { profile } from '../../data/profile';
+import { getStore, fmtDate } from '../../lib/notes';
+
+const store = await getStore();
+const labs = store.notes.filter((n) => n.type === 'lab');
+---
+
+<BaseLayout title="项目与实验" description="真实客户数据中心交付项目与 eNSP 数通拓扑实验记录。">
+  <h1 class="page-title">项目与实验</h1>
+  <p class="page-sub">一面是真实客户现场的硬件交付与系统适配，一面是面向 HCIP-Datacom 的 eNSP 拓扑实验验证。</p>
+
+  <!-- Real Projects -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">真实交付项目</h2>
+      <span class="section-sub">{profile.company}</span>
+    </div>
+
+    <div class="grid-2">
+      {profile.projects.map((p) => (
+        <div class="card">
+          <div class="proj-top">
+            <span class="badge badge-accent">{p.client}</span>
+            <div class="tags-row">
+              {p.tags.map((t) => (
+                <span class="tag">{t}</span>
+              ))}
+            </div>
+          </div>
+          <h3 class="proj-title">{p.title}</h3>
+          <p class="proj-highlight">{p.highlight}</p>
+          <ul class="proj-points">
+            {p.points.map((pt) => (
+              <li>{pt}</li>
+            ))}
+          </ul>
+          {p.related.length > 0 && (
+            <div class="proj-links">
+              <span class="rel-label">关联沉淀：</span>
+              {p.related.map((title) => {
+                const target = store.findByTitle(title);
+                return target ? (
+                  <a href={`/notes/${target.id}/`} class="rel-link">
+                    [[{title}]]
+                  </a>
+                ) : null;
+              })}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+
+    <div class="card other-card">
+      <div class="other-title">其他参与交付</div>
+      <div class="other-items">
+        {profile.otherProjects.map((item) => (
+          <span class="badge">{item}</span>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- eNSP Labs -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">eNSP 网络拓扑实验</h2>
+      <span class="section-sub">每个实验包含拓扑、需求、VRP 关键配置、验证命令与面试追问</span>
+    </div>
+
+    <div class="grid-2">
+      {labs.map((lab) => (
+        <a href={`/notes/${lab.id}/`} class="card card-interactive lab-card">
+          <div class="lab-top">
+            <span class="badge badge-accent">eNSP Lab</span>
+            <span class="lab-date">{fmtDate(lab.updated)}</span>
+          </div>
+          <h3 class="lab-title">{lab.title}</h3>
+          <p class="lab-desc">{lab.description}</p>
+          <div class="tags-row">
+            {lab.tags.map((t) => (
+              <span class="tag">#{t}</span>
+            ))}
+          </div>
+        </a>
+      ))}
+
+      <div class="card lab-planned">
+        <div class="lab-top">
+          <span class="badge">规划中</span>
+        </div>
+        <h3 class="lab-title">后续实验路线</h3>
+        <p class="lab-desc">IS-IS 多拓扑 → BGP 选路与 RR → 组播 PIM → VRRP + WLAN → MPLS L3VPN → IPv6 路由</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-title {
+    margin: 0 0 8px;
+    font-size: 28px;
+    letter-spacing: -0.02em;
+  }
+
+  .page-sub {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14.5px;
+  }
+
+  .proj-top,
+  .lab-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tags-row {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .proj-title,
+  .lab-title {
+    margin: 12px 0 6px;
+    font-size: 16.5px;
+  }
+
+  .proj-highlight {
+    margin: 0 0 10px;
+    color: #b7c1ff;
+    font-size: 13.5px;
+  }
+
+  .proj-points {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--text-muted);
+    font-size: 13.5px;
+  }
+
+  .proj-links {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 12.5px;
+  }
+
+  .rel-label {
+    color: var(--text-dim);
+  }
+
+  .rel-link {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--accent-soft);
+    color: #b7c1ff;
+    border: 1px solid rgba(124, 140, 255, 0.25);
+  }
+
+  .other-card {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .other-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .other-items {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .lab-date {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+
+  .lab-desc {
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+
+  .lab-planned {
+    border-style: dashed;
+    opacity: 0.78;
+  }
+</style>

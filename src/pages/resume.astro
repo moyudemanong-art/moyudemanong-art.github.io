@@ -1,0 +1,279 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { profile } from '../data/profile';
+---
+
+<BaseLayout title="简历" description="服务器售后工程师 · 网络与数据中心运维方向个人简历。">
+  <div class="resume-toolbar no-print">
+    <div>
+      <h1 class="page-title">在线简历</h1>
+      <p class="page-sub">支持直接浏览，或点击右侧按钮导出为干净的 A4 PDF 文件。</p>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="window.print()">打印 / 导出 PDF</button>
+  </div>
+
+  <div class="resume-sheet card">
+    <header class="r-header">
+      <div>
+        <h2 class="r-name">{profile.name || '个人简历'}</h2>
+        <div class="r-role">{profile.role} · {profile.headline}</div>
+      </div>
+      <div class="r-contact">
+        <span>常驻：{profile.city}</span>
+        <span>邮箱：{profile.email}</span>
+        <span>主页：{profile.github.replace('https://', '')}</span>
+      </div>
+    </header>
+
+    <section class="r-sec">
+      <h3>个人简介</h3>
+      <p class="r-p">{profile.summary}</p>
+    </section>
+
+    <section class="r-sec">
+      <h3>证书与认证</h3>
+      <ul class="r-ul">
+        {profile.certs.map((c) => (
+          <li>
+            <strong>{c.name}</strong> — {c.done ? `${c.year} 年取得` : c.status}
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="r-sec">
+      <h3>工作经历</h3>
+      {profile.experience.map((exp) => (
+        <div class="r-block">
+          <div class="r-row">
+            <strong>{exp.company}</strong>
+            <span class="r-period">{exp.period}</span>
+          </div>
+          <div class="r-sub">{exp.role}</div>
+          <ul class="r-ul">
+            {exp.points.map((pt) => (
+              <li>{pt}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+
+    <section class="r-sec">
+      <h3>代表项目经历</h3>
+      {profile.projects.map((p) => (
+        <div class="r-block">
+          <div class="r-row">
+            <strong>{p.title}</strong>
+            <span class="r-period">{p.client}</span>
+          </div>
+          <div class="r-highlight">{p.highlight}</div>
+          <ul class="r-ul">
+            {p.points.map((pt) => (
+              <li>{pt}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div class="r-other">
+        <strong>其他参与项目：</strong>
+        {profile.otherProjects.join('；')}
+      </div>
+    </section>
+
+    <section class="r-sec">
+      <h3>核心技能</h3>
+      <div class="r-skills">
+        {profile.skills.map((sk) => (
+          <div class="r-skill-row">
+            <strong>{sk.group}：</strong>
+            <span>{sk.items.join('、')}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="r-sec">
+      <h3>教育背景</h3>
+      {profile.education.map((edu) => (
+        <div class="r-row">
+          <span>
+            <strong>{edu.school}</strong> · {edu.major} · {edu.degree}
+          </span>
+          <span class="r-period">{edu.period}</span>
+        </div>
+      ))}
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .resume-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+
+  .page-title {
+    margin: 0 0 6px;
+    font-size: 28px;
+  }
+
+  .page-sub {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+
+  .resume-sheet {
+    padding: 34px 36px;
+  }
+
+  .r-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .r-name {
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+
+  .r-role {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+
+  .r-contact {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 13px;
+    color: var(--text-muted);
+    text-align: right;
+  }
+
+  .r-sec {
+    margin-top: 22px;
+  }
+
+  .r-sec h3 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #9ba8ff;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 5px;
+  }
+
+  .r-p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  .r-block {
+    margin-bottom: 14px;
+  }
+
+  .r-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 14.5px;
+  }
+
+  .r-period {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+
+  .r-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .r-highlight {
+    font-size: 13.5px;
+    color: #b7c1ff;
+    margin-top: 3px;
+  }
+
+  .r-ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    color: var(--text-muted);
+    font-size: 13.5px;
+  }
+
+  .r-ul li {
+    margin: 3px 0;
+  }
+
+  .r-other {
+    margin-top: 8px;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+
+  .r-skills {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+
+  @media (max-width: 680px) {
+    .resume-sheet {
+      padding: 22px 18px;
+    }
+
+    .r-contact {
+      text-align: left;
+    }
+  }
+
+  @media print {
+    .resume-sheet {
+      border: 0 !important;
+      padding: 0 !important;
+    }
+
+    .r-sec h3 {
+      color: #111827 !important;
+      border-bottom-color: #d1d5db !important;
+    }
+
+    .r-p,
+    .r-ul,
+    .r-sub,
+    .r-other,
+    .r-skills,
+    .r-role,
+    .r-contact,
+    .r-period {
+      color: #374151 !important;
+    }
+
+    .r-highlight {
+      color: #1f2937 !important;
+      font-weight: 500;
+    }
+  }
+</style>

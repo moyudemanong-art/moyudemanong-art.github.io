@@ -1,0 +1,370 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import KnowledgeGraph from '../components/KnowledgeGraph.astro';
+import { profile } from '../data/profile';
+import { getStore, fmtDate, groupColor } from '../lib/notes';
+
+const store = await getStore();
+const recentNotes = store.notes.slice(0, 6);
+const startNote = store.findByTitle('从这里开始');
+---
+
+<BaseLayout>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="pill">
+      <span class="pill-dot" aria-hidden="true"></span>
+      <span>{profile.statusLine}</span>
+    </div>
+
+    <h1 class="hero-title">
+      {profile.name ? <span class="hero-name">{profile.name} · </span> : null}
+      <span>{profile.headline}</span>
+    </h1>
+    <p class="hero-sub">{profile.summary}</p>
+
+    <div class="hero-actions">
+      <a href={startNote ? `/notes/${startNote.id}/` : '/notes/'} class="btn btn-primary">进入知识库</a>
+      <a href="/labs/" class="btn">项目与实验</a>
+      <a href="/resume/" class="btn">查看简历</a>
+    </div>
+
+    <div class="hero-certs">
+      {profile.certs.map((c) => (
+        <span class={`badge ${c.done ? 'badge-green' : 'badge-amber'}`}>
+          <span>{c.done ? '✓' : '◷'}</span>
+          <span>{c.name}</span>
+          <span class="cert-status">{c.done ? c.year : c.status}</span>
+        </span>
+      ))}
+    </div>
+  </section>
+
+  <!-- Key Metrics -->
+  <section class="stats-grid">
+    {profile.stats.map((s) => (
+      <div class="card stat-card">
+        <div class="stat-val">
+          {s.value}
+          <span class="stat-unit">{s.unit}</span>
+        </div>
+        <div class="stat-label">{s.label}</div>
+      </div>
+    ))}
+    <div class="card stat-card">
+      <div class="stat-val">
+        {store.notes.length}
+        <span class="stat-unit">篇 / {store.totalLinks} 链</span>
+      </div>
+      <div class="stat-label">公开知识节点与双链连接</div>
+    </div>
+  </section>
+
+  <!-- Core Skills -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">技术栈与交付能力</h2>
+      <span class="section-sub">覆盖服务器硬件、数通网络、超融合与信创适配</span>
+    </div>
+
+    <div class="grid-3">
+      {profile.skills.map((sk) => (
+        <div class="card">
+          <div class="skill-head">
+            <h3>{sk.group}</h3>
+            <span class="tag">{sk.products}</span>
+          </div>
+          <ul class="skill-list">
+            {sk.items.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Representative Projects -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">代表交付项目</h2>
+      <a href="/labs/" class="section-more">查看全部项目与实验 →</a>
+    </div>
+
+    <div class="grid-2">
+      {profile.projects.map((p) => (
+        <div class="card card-interactive">
+          <div class="proj-top">
+            <span class="badge badge-accent">{p.client}</span>
+            <div class="proj-tags">
+              {p.tags.map((t) => (
+                <span class="tag">{t}</span>
+              ))}
+            </div>
+          </div>
+          <h3 class="proj-title">{p.title}</h3>
+          <p class="proj-highlight">{p.highlight}</p>
+          <ul class="proj-points">
+            {p.points.map((pt) => (
+              <li>{pt}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Knowledge Compounding Preview -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">知识复利网络</h2>
+      <a href="/notes/" class="section-more">打开完整知识库 →</a>
+    </div>
+
+    <div class="compound-grid">
+      <KnowledgeGraph graph={store.graph} height={380} title={`全局知识图谱 · ${store.notes.length} 节点 · ${store.totalLinks} 连接`} />
+
+      <div class="card recent-panel">
+        <div class="recent-head">
+          <h3>最近更新</h3>
+          <span class="tag">{store.totalWords.toLocaleString()} 字</span>
+        </div>
+        <div class="recent-list">
+          {recentNotes.map((n) => (
+            <a href={`/notes/${n.id}/`} class="recent-item">
+              <div class="recent-row">
+                <span class="dot" style={`background:${groupColor(n.group)}`}></span>
+                <span class="recent-title">{n.title}</span>
+                <span class="recent-date">{fmtDate(n.updated)}</span>
+              </div>
+              {n.description && <p class="recent-desc">{n.description}</p>}
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero {
+    padding: 28px 0 12px;
+  }
+
+  .hero-title {
+    margin: 18px 0 12px;
+    font-size: clamp(28px, 4.5vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.18;
+    background: linear-gradient(180deg, #ffffff 0%, #aeb6cc 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-sub {
+    max-width: 680px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 15.5px;
+    line-height: 1.75;
+  }
+
+  .hero-actions {
+    margin-top: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .hero-certs {
+    margin-top: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cert-status {
+    opacity: 0.78;
+    font-size: 11px;
+    margin-left: 4px;
+  }
+
+  .stats-grid {
+    margin-top: 36px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .stat-card {
+    padding: 18px 20px;
+  }
+
+  .stat-val {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .stat-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-left: 4px;
+  }
+
+  .stat-label {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+
+  .skill-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .skill-head h3 {
+    margin: 0;
+    font-size: 15.5px;
+  }
+
+  .skill-list {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--text-muted);
+    font-size: 13.5px;
+  }
+
+  .skill-list li {
+    margin: 4px 0;
+  }
+
+  .proj-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .proj-tags {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .proj-title {
+    margin: 12px 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .proj-highlight {
+    margin: 0 0 10px;
+    color: #b7c1ff;
+    font-size: 13.5px;
+  }
+
+  .proj-points {
+    margin: 0;
+    padding-left: 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .compound-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .recent-panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .recent-head h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+
+  .recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .recent-item {
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: background 0.14s, border-color 0.14s;
+  }
+
+  .recent-item:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--border);
+  }
+
+  .recent-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .recent-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recent-date {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+
+  .recent-desc {
+    margin: 3px 0 0 15px;
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 900px) {
+    .stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .compound-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

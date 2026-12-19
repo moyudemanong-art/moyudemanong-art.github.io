@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+public/attachments/
+vault/.obsidian/workspace*.json
+vault/.obsidian/cache
+vault/.trash/
+.DS_Store
+Thumbs.db

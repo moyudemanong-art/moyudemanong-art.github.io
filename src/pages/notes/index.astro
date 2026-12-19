@@ -1,0 +1,281 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import KnowledgeGraph from '../../components/KnowledgeGraph.astro';
+import { getStore, sortedGroups, fmtDate, groupColor } from '../../lib/notes';
+
+const store = await getStore();
+const groups = sortedGroups(store);
+const tags = [...store.tags.entries()].sort((a, b) => b[1].length - a[1].length);
+---
+
+<BaseLayout title="知识库" description="基于 Obsidian 双链与图谱构建的个人数通、服务器、超融合与信创知识库。">
+  <div class="kb-head">
+    <div>
+      <h1 class="page-title">知识库</h1>
+      <p class="page-sub">
+        以 Obsidian 本地写作、<code>[[双链]]</code> 关联沉淀。每增加一篇原子笔记或实验记录，都会与现有节点形成复利连接。
+      </p>
+    </div>
+    <div class="kb-metrics">
+      <span class="badge badge-accent">{store.notes.length} 篇公开笔记</span>
+      <span class="badge">{store.totalLinks} 条双链</span>
+      <span class="badge">{store.totalWords.toLocaleString()} 字</span>
+    </div>
+  </div>
+
+  <!-- Interactive Graph -->
+  <div class="graph-block">
+    <KnowledgeGraph graph={store.graph} height={420} title="知识图谱（点击任意节点跳转）" />
+    <div class="legend">
+      {groups.map(([g]) => (
+        <span class="legend-item">
+          <span class="dot" style={`background:${groupColor(g)}`}></span>
+          <span>{g}</span>
+        </span>
+      ))}
+    </div>
+  </div>
+
+  <!-- Tag Filter -->
+  <div class="tag-bar" id="tag-filter">
+    <button type="button" class="tag-btn is-active" data-tag="ALL">全部 ({store.notes.length})</button>
+    {tags.map(([tag, list]) => (
+      <button type="button" class="tag-btn" data-tag={tag}>
+        #{tag} ({list.length})
+      </button>
+    ))}
+  </div>
+
+  <!-- Grouped Note Directory -->
+  <div class="groups-stack">
+    {groups.map(([group, notes]) => (
+      <section class="group-section" data-group={group}>
+        <div class="group-head">
+          <span class="dot" style={`background:${groupColor(group)}`}></span>
+          <h2>{group}</h2>
+          <span class="group-count">{notes.length} 篇</span>
+        </div>
+
+        <div class="grid-2">
+          {notes.map((n) => (
+            <a href={`/notes/${n.id}/`} class="card card-interactive note-card" data-tags={n.tags.join(',')}>
+              <div class="note-card-top">
+                <span class="note-card-title">{n.title}</span>
+                <span class="note-card-date">{fmtDate(n.updated)}</span>
+              </div>
+              {n.description && <p class="note-card-desc">{n.description}</p>}
+              <div class="note-card-meta">
+                <div class="note-card-tags">
+                  {n.type === 'lab' && <span class="badge badge-accent">实验</span>}
+                  {n.tags.map((t) => (
+                    <span class="tag">#{t}</span>
+                  ))}
+                </div>
+                <span class="note-links-count">
+                  {n.outLinks.length} 出链 · {n.backlinks.length} 反链
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</BaseLayout>
+
+<script>
+  const bar = document.getElementById('tag-filter');
+  const cards = document.querySelectorAll<HTMLElement>('.note-card');
+  const sections = document.querySelectorAll<HTMLElement>('.group-section');
+
+  bar?.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLButtonElement>('.tag-btn');
+    if (!btn) return;
+    const tag = btn.dataset.tag || 'ALL';
+
+    bar.querySelectorAll('.tag-btn').forEach((b) => b.classList.remove('is-active'));
+    btn.classList.add('is-active');
+
+    cards.forEach((c) => {
+      const tags = (c.dataset.tags || '').split(',');
+      c.style.display = tag === 'ALL' || tags.includes(tag) ? '' : 'none';
+    });
+
+    sections.forEach((sec) => {
+      const visible = [...sec.querySelectorAll<HTMLElement>('.note-card')].some((c) => c.style.display !== 'none');
+      sec.style.display = visible ? '' : 'none';
+    });
+  });
+</script>
+
+<style>
+  .kb-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .page-title {
+    margin: 0 0 8px;
+    font-size: 28px;
+    letter-spacing: -0.02em;
+  }
+
+  .page-sub {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    max-width: 620px;
+  }
+
+  .page-sub code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--accent-soft);
+    color: #b7c1ff;
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  .kb-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .graph-block {
+    margin-bottom: 24px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .tag-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+
+  .tag-btn {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.14s;
+  }
+
+  .tag-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .tag-btn.is-active {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: #c2cbff;
+  }
+
+  .groups-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .group-head h2 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .group-count {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .note-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .note-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .note-card-title {
+    font-weight: 600;
+    font-size: 15.5px;
+    color: var(--text);
+  }
+
+  .note-card-date {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  .note-card-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .note-card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+
+  .note-card-tags {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .note-links-count {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+  }
+</style>
