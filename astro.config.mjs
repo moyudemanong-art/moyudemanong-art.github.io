@@ -9,7 +9,7 @@ export default defineConfig({
   site: 'https://moyudemanong-art.github.io',
   markdown: {
     remarkPlugins: [[remarkWikiLinks, { notesDir }], remarkCallouts],
-    shikiConfig: { theme: 'github-dark-default', wrap: true },
+    shikiConfig: { theme: 'github-dark-default', wrap: false },
   },
   devToolbar: { enabled: false },
 });

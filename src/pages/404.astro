@@ -1,0 +1,103 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getStore } from '../lib/notes';
+
+const store = await getStore();
+const suggestions = store.notes.slice(0, 4);
+---
+
+<BaseLayout title="页面不存在" description="你访问的页面不存在。">
+  <section class="nf">
+    <pre class="nf-term" aria-hidden="true"><span class="p">&lt;Infra-Lab&gt;</span> ping {Astro.url.pathname}
+Request timeout for icmp_seq 0
+<span class="e">Error: Destination host unreachable (404)</span></pre>
+    <h1>这个页面不在路由表里</h1>
+    <p>链接可能已失效，或者笔记还没有公开。可以按 <span class="kbd">Ctrl K</span> 搜索，或从下面继续浏览。</p>
+    <div class="nf-actions">
+      <a href="/" class="btn btn-primary">返回首页</a>
+      <a href="/notes/" class="btn">打开知识库</a>
+    </div>
+    {suggestions.length > 0 && (
+      <div class="nf-list">
+        <div class="nf-list-title">最近更新的笔记</div>
+        {suggestions.map((n) => (
+          <a href={`/notes/${n.id}/`} class="nf-item">{n.title} →</a>
+        ))}
+      </div>
+    )}
+  </section>
+</BaseLayout>
+
+<style>
+  .nf {
+    max-width: 620px;
+    margin: 40px auto 0;
+    text-align: center;
+  }
+
+  .nf-term {
+    margin: 0 auto 28px;
+    padding: 14px 16px;
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .p {
+    color: var(--accent);
+  }
+
+  .e {
+    color: var(--red);
+  }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: 26px;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14.5px;
+  }
+
+  .nf-actions {
+    margin-top: 22px;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .nf-list {
+    margin-top: 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .nf-list-title {
+    font-size: 12.5px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+
+  .nf-item {
+    font-size: 14px;
+    color: #b7c1ff;
+  }
+
+  .nf-item:hover {
+    color: #d4daff;
+  }
+</style>

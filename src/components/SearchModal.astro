@@ -9,13 +9,14 @@
       <input
         id="search-input"
         type="search"
-        placeholder="输入关键词搜索笔记（如 OSPF、LSA、RAID、BMC、银河麒麟）..."
+        placeholder="搜索笔记，如 OSPF、LSA、RAID、BMC、银河麒麟…"
         autocomplete="off"
+        aria-controls="search-results"
       />
-      <span class="kbd">ESC</span>
+      <button type="button" class="kbd search-esc" id="search-close" aria-label="关闭搜索">ESC</button>
     </div>
-    <div class="search-results" id="search-results">
-      <p class="search-empty">支持全文检索。按 <span class="kbd">↑</span> <span class="kbd">↓</span> 选中，回车打开。</p>
+    <div class="search-results" id="search-results" role="listbox">
+      <p class="search-empty">支持中文全文检索。<span class="kbd">↑</span> <span class="kbd">↓</span> 选择，<span class="kbd">Enter</span> 打开。</p>
     </div>
   </div>
 </div>
@@ -23,13 +24,22 @@
 <script>
   const modal = document.getElementById('search-modal') as HTMLElement | null;
   const openBtn = document.getElementById('open-search');
+  const closeBtn = document.getElementById('search-close');
   const backdrop = document.getElementById('search-backdrop');
   const input = document.getElementById('search-input') as HTMLInputElement | null;
   const resultsEl = document.getElementById('search-results');
 
+  const EMPTY_HINT =
+    '<p class="search-empty">支持中文全文检索。<span class="kbd">↑</span> <span class="kbd">↓</span> 选择，<span class="kbd">Enter</span> 打开。</p>';
+
   let pagefind: any = null;
   let fallbackIndex: any[] | null = null;
   let timer: number | undefined;
+  let active = -1;
+  let lastFocus: Element | null = null;
+
+  const esc = (s: string) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
   async function ensureSearcher() {
     if (pagefind || fallbackIndex) return;
@@ -38,18 +48,33 @@
       pagefind = await import(/* @vite-ignore */ modUrl);
       await pagefind.init();
     } catch {
+      pagefind = null;
       try {
         const res = await fetch('/search-index.json');
-        if (res.ok) fallbackIndex = await res.json();
+        fallbackIndex = res.ok ? await res.json() : [];
       } catch {
         fallbackIndex = [];
       }
     }
   }
 
+  function items() {
+    return resultsEl ? [...resultsEl.querySelectorAll<HTMLAnchorElement>('.search-item')] : [];
+  }
+
+  function setActive(i: number) {
+    const list = items();
+    if (!list.length) return;
+    active = (i + list.length) % list.length;
+    list.forEach((a, idx) => a.classList.toggle('is-active', idx === active));
+    list[active].scrollIntoView({ block: 'nearest' });
+  }
+
   function openModal() {
     if (!modal || !input) return;
+    lastFocus = document.activeElement;
     modal.hidden = false;
+    document.body.style.overflow = 'hidden';
     input.focus();
     ensureSearcher();
   }
@@ -57,49 +82,75 @@
   function closeModal() {
     if (!modal || !input) return;
     modal.hidden = true;
+    document.body.style.overflow = '';
     input.value = '';
-    if (resultsEl) {
-      resultsEl.innerHTML = '<p class="search-empty">输入关键词搜索知识库、实验和项目记录。</p>';
-    }
+    active = -1;
+    if (resultsEl) resultsEl.innerHTML = EMPTY_HINT;
+    (lastFocus as HTMLElement | null)?.focus?.();
   }
 
   openBtn?.addEventListener('click', openModal);
+  closeBtn?.addEventListener('click', closeModal);
   backdrop?.addEventListener('click', closeModal);
 
   window.addEventListener('keydown', (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       modal?.hidden ? openModal() : closeModal();
-    } else if (e.key === 'Escape' && modal && !modal.hidden) {
-      closeModal();
+      return;
+    }
+    if (e.key === '/' && !typing && modal?.hidden) {
+      e.preventDefault();
+      openModal();
+      return;
+    }
+    if (!modal || modal.hidden) return;
+    if (e.key === 'Escape') closeModal();
+    else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive(active + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive(active - 1);
+    } else if (e.key === 'Enter') {
+      const list = items();
+      const target = list[active >= 0 ? active : 0];
+      if (target) {
+        e.preventDefault();
+        window.location.href = target.href;
+      }
     }
   });
 
-  function renderItems(items: { url: string; title: string; excerpt: string; group?: string }[]) {
+  function renderItems(list: { url: string; title: string; excerpt: string; group?: string }[]) {
     if (!resultsEl) return;
-    if (!items.length) {
+    active = -1;
+    if (!list.length) {
       resultsEl.innerHTML = '<p class="search-empty">没有找到匹配内容，换个关键词试试。</p>';
       return;
     }
-    resultsEl.innerHTML = items
+    // excerpt 来自 Pagefind（已转义并带 <mark> 高亮）或本地回退（需转义）
+    resultsEl.innerHTML = list
       .map(
         (it) => `
-      <a class="search-item" href="${it.url}">
+      <a class="search-item" role="option" href="${esc(it.url)}">
         <div class="search-item-head">
-          <span class="search-item-title">${it.title}</span>
-          ${it.group ? `<span class="tag">${it.group}</span>` : ''}
+          <span class="search-item-title">${esc(it.title)}</span>
+          ${it.group ? `<span class="tag">${esc(it.group)}</span>` : ''}
         </div>
         <div class="search-item-excerpt">${it.excerpt}</div>
       </a>`,
       )
       .join('');
+    setActive(0);
   }
 
   input?.addEventListener('input', () => {
     window.clearTimeout(timer);
     const q = input.value.trim();
     if (!q) {
-      if (resultsEl) resultsEl.innerHTML = '<p class="search-empty">输入关键词搜索知识库、实验和项目记录。</p>';
+      if (resultsEl) resultsEl.innerHTML = EMPTY_HINT;
       return;
     }
     timer = window.setTimeout(async () => {
@@ -120,7 +171,7 @@
           .filter(
             (n) =>
               n.title.toLowerCase().includes(low) ||
-              n.description.toLowerCase().includes(low) ||
+              (n.description || '').toLowerCase().includes(low) ||
               (n.tags || []).some((t: string) => t.toLowerCase().includes(low)) ||
               (n.text || '').toLowerCase().includes(low),
           )
@@ -129,7 +180,7 @@
             url: `/notes/${n.id}/`,
             title: n.title,
             group: n.group,
-            excerpt: n.description || n.text.slice(0, 90),
+            excerpt: esc(n.description || (n.text || '').slice(0, 90)),
           }));
         renderItems(hits);
       }
@@ -156,6 +207,7 @@
     inset: 0;
     background: rgba(5, 6, 10, 0.72);
     backdrop-filter: blur(6px);
+    animation: fade-in 0.15s ease-out;
   }
 
   .search-dialog {
@@ -166,6 +218,20 @@
     border-radius: var(--radius);
     box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
     overflow: hidden;
+    animation: pop-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
   }
 
   .search-input-wrap {
@@ -179,12 +245,17 @@
 
   .search-input-wrap input {
     flex: 1;
+    min-width: 0;
     background: transparent;
     border: 0;
     outline: none;
     color: var(--text);
-    font-size: 14.5px;
+    font-size: 15px;
     font-family: inherit;
+  }
+
+  .search-esc {
+    cursor: pointer;
   }
 
   .search-results {
@@ -205,11 +276,14 @@
     display: block;
     padding: 11px 12px;
     border-radius: var(--radius-sm);
+    border: 1px solid transparent;
     transition: background 0.12s;
   }
 
-  :global(.search-item:hover) {
+  :global(.search-item:hover),
+  :global(.search-item.is-active) {
     background: rgba(255, 255, 255, 0.05);
+    border-color: var(--border);
   }
 
   :global(.search-item-head) {

@@ -32,7 +32,8 @@ const localGraph = {
 };
 ---
 
-<BaseLayout title={note.title} description={note.description}>
+<BaseLayout title={note.title} description={note.description || `${note.group} · ${note.title}`} type="article">
+  <div class="read-progress" aria-hidden="true"><span id="read-bar"></span></div>
   <div class="breadcrumbs">
     <a href="/notes/">知识库</a>
     <span>/</span>
@@ -51,10 +52,10 @@ const localGraph = {
           </span>
           {note.type === 'lab' && <span class="badge badge-accent">实验手册</span>}
           <span class="meta-text">更新于 {fmtDate(note.updated)}</span>
-          <span class="meta-text">· {note.words} 字</span>
+          <span class="meta-text">· {note.words} 字 · 约 {Math.max(1, Math.round(note.words / 400))} 分钟</span>
         </div>
 
-        <h1 class="note-title" data-pagefind-meta="title">{note.title}</h1>
+        <h1 class="note-title">{note.title}</h1>
         {note.description && <p class="note-desc">{note.description}</p>}
 
         {note.tags.length > 0 && (
@@ -66,7 +67,7 @@ const localGraph = {
         )}
       </header>
 
-      <div class="prose" data-pagefind-body>
+      <div class="prose" data-pagefind-body data-pagefind-meta={`title:${note.title}`}>
         <Content />
       </div>
 
@@ -129,7 +130,58 @@ const localGraph = {
   </div>
 </BaseLayout>
 
+<script>
+  // 阅读进度条
+  const bar = document.getElementById('read-bar');
+  const article = document.querySelector<HTMLElement>('.note-main');
+  const onScroll = () => {
+    if (!bar || !article) return;
+    const r = article.getBoundingClientRect();
+    const total = r.height - window.innerHeight;
+    const p = total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 1;
+    bar.style.transform = `scaleX(${p})`;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // 目录高亮当前章节
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc-link')];
+  const map = new Map(links.map((a) => [decodeURIComponent(a.hash.slice(1)), a]));
+  const heads = [...document.querySelectorAll<HTMLElement>('.prose h2[id], .prose h3[id]')];
+  if (links.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          links.forEach((a) => a.classList.remove('is-current'));
+          map.get(e.target.id)?.classList.add('is-current');
+        }
+      },
+      { rootMargin: '-72px 0px -70% 0px' },
+    );
+    heads.forEach((h) => io.observe(h));
+  }
+</script>
+
 <style>
+  .read-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  .read-progress span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--cyan));
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+
   .breadcrumbs {
     display: flex;
     align-items: center;
@@ -153,6 +205,10 @@ const localGraph = {
     grid-template-columns: minmax(0, 1fr) 280px;
     gap: 32px;
     align-items: start;
+  }
+
+  .note-main {
+    min-width: 0;
   }
 
   .note-header {
@@ -282,6 +338,10 @@ const localGraph = {
     color: var(--text);
   }
 
+  .toc-link.is-current {
+    color: #b7c1ff;
+  }
+
   .toc-link.depth-3 {
     padding-left: 12px;
     font-size: 12px;
@@ -289,7 +349,7 @@ const localGraph = {
 
   @media (max-width: 960px) {
     .note-layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .note-aside {
@@ -297,7 +357,7 @@ const localGraph = {
     }
 
     .links-panel {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

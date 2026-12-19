@@ -15,10 +15,11 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
 <div class="graph-shell" data-graph-root={uid}>
   <div class="graph-bar">
     <span class="graph-title">{title}</span>
-    <span class="graph-hint">拖拽节点 · 滚轮缩放 · 点击跳转</span>
+    <span class="graph-hint">拖拽节点 · Ctrl + 滚轮缩放 · 点击跳转</span>
   </div>
   <div class="graph-canvas-wrap" style={`height:${height}px`}>
     <svg id={uid} class="graph-svg" role="img" aria-label={title}></svg>
+    <button type="button" class="graph-reset" aria-label="重置视图" hidden>重置视图</button>
   </div>
   <script type="application/json" id={`${uid}-data`} set:html={JSON.stringify({ graph, activeId })} />
 </div>
@@ -26,59 +27,74 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
 <script>
   import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
 
+  const NS = 'http://www.w3.org/2000/svg';
+  const LINK_IDLE = 'rgba(255,255,255,0.13)';
+
+  function el(tag: string, attrs: Record<string, string | number> = {}) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  }
+
   function initGraph(root: Element) {
     const uid = root.getAttribute('data-graph-root');
-    if (!uid) return;
+    if (!uid || root.hasAttribute('data-ready')) return;
+    root.setAttribute('data-ready', '');
     const dataEl = document.getElementById(`${uid}-data`);
     const svgEl = document.getElementById(uid) as SVGSVGElement | null;
+    const resetBtn = root.querySelector<HTMLButtonElement>('.graph-reset');
     if (!dataEl || !svgEl) return;
 
     const { graph, activeId } = JSON.parse(dataEl.textContent || '{}');
     const nodes = (graph.nodes || []).map((n: any) => ({ ...n }));
     const links = (graph.links || []).map((l: any) => ({ ...l }));
-
     if (!nodes.length) return;
 
-    const rect = svgEl.getBoundingClientRect();
-    const width = Math.max(rect.width || 600, 300);
-    const height = Math.max(rect.height || 340, 220);
-
-    const NS = 'http://www.w3.org/2000/svg';
-    const el = (tag: string, attrs: Record<string, string | number> = {}) => {
-      const node = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-      return node;
+    let width = 600;
+    let height = 340;
+    const measure = () => {
+      const r = svgEl.getBoundingClientRect();
+      width = Math.max(r.width || 600, 260);
+      height = Math.max(r.height || 340, 200);
+      svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
     };
-
-    svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    measure();
 
     const viewport = el('g');
-    const linkLayer = el('g', { stroke: 'rgba(255,255,255,0.13)', 'stroke-width': 1.2 });
+    const linkLayer = el('g', { stroke: LINK_IDLE, 'stroke-width': 1.2 });
     const nodeLayer = el('g');
     viewport.append(linkLayer, nodeLayer);
     svgEl.append(viewport);
 
-    // Zoom & pan
+    // ---- zoom & pan ----
     let scale = 1;
     let tx = 0;
     let ty = 0;
+    let userMoved = false;
     const applyTransform = () => {
       viewport.setAttribute('transform', `translate(${tx},${ty}) scale(${scale})`);
     };
+    const markMoved = () => {
+      userMoved = true;
+      if (resetBtn) resetBtn.hidden = false;
+    };
 
+    // 只有按住 Ctrl/⌘ 时才缩放，普通滚轮留给页面滚动
     svgEl.addEventListener(
       'wheel',
       (e) => {
+        if (!(e.ctrlKey || e.metaKey)) return;
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        const next = Math.min(2.6, Math.max(0.45, scale * factor));
+        const next = Math.min(3, Math.max(0.35, scale * factor));
         const r = svgEl.getBoundingClientRect();
-        const mx = e.clientX - r.left;
-        const my = e.clientY - r.top;
+        const mx = ((e.clientX - r.left) / r.width) * width;
+        const my = ((e.clientY - r.top) / r.height) * height;
         tx = mx - ((mx - tx) * next) / scale;
         ty = my - ((my - ty) * next) / scale;
         scale = next;
         applyTransform();
+        markMoved();
       },
       { passive: false },
     );
@@ -96,11 +112,15 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
       tx = panStart.tx + (e.clientX - panStart.x);
       ty = panStart.ty + (e.clientY - panStart.y);
       applyTransform();
+      markMoved();
     });
-    svgEl.addEventListener('pointerup', () => {
+    const endPan = () => {
       panning = false;
-    });
+    };
+    svgEl.addEventListener('pointerup', endPan);
+    svgEl.addEventListener('pointercancel', endPan);
 
+    // ---- adjacency ----
     const adj = new Map<string, Set<string>>();
     for (const l of links) {
       if (!adj.has(l.source)) adj.set(l.source, new Set());
@@ -115,25 +135,62 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
       return { line, l };
     });
 
+    const small = nodes.length <= 6;
+    const many = nodes.length > 8 || width < 480;
+    const ranked = [...nodes].sort((a: any, b: any) => (b.degree || 0) - (a.degree || 0));
+    const labelAlways = new Set<string>(
+      many ? ranked.slice(0, Math.min(6, Math.ceil(nodes.length / 3))).map((n: any) => n.id) : nodes.map((n: any) => n.id),
+    );
+    if (activeId) labelAlways.add(activeId);
+
     const sim = forceSimulation(nodes)
       .force(
         'link',
         forceLink(links)
           .id((d: any) => d.id)
-          .distance(nodes.length <= 6 ? 78 : 92)
-          .strength(0.55),
+          .distance(small ? 95 : 105)
+          .strength(0.5),
       )
-      .force('charge', forceManyBody().strength(nodes.length <= 6 ? -180 : -240))
+      .force('charge', forceManyBody().strength(small ? -260 : -320))
       .force('center', forceCenter(width / 2, height / 2))
-      .force('collide', forceCollide(26));
+      .force('collide', forceCollide(small ? 40 : 34));
 
-    const nodeEls = nodes.map((n: any) => {
-      const g = el('g', { 'data-node': n.id, style: 'cursor:pointer' });
+    const nodeEls: { g: SVGElement; n: any }[] = [];
+
+    const highlight = (n: any | null) => {
+      if (!n) {
+        for (const item of nodeEls) {
+          item.g.setAttribute('opacity', '1');
+          item.g.classList.remove('show-label');
+        }
+        for (const item of linkEls) {
+          item.line.setAttribute('stroke', LINK_IDLE);
+          item.line.setAttribute('stroke-width', '1.2');
+        }
+        return;
+      }
+      const neighbors = adj.get(n.id) || new Set();
+      for (const item of nodeEls) {
+        const keep = item.n.id === n.id || neighbors.has(item.n.id);
+        item.g.setAttribute('opacity', keep ? '1' : '0.22');
+        item.g.classList.toggle('show-label', keep);
+      }
+      for (const item of linkEls) {
+        const s = typeof item.l.source === 'object' ? item.l.source.id : item.l.source;
+        const t = typeof item.l.target === 'object' ? item.l.target.id : item.l.target;
+        const hit = s === n.id || t === n.id;
+        item.line.setAttribute('stroke', hit ? n.color : 'rgba(255,255,255,0.06)');
+        item.line.setAttribute('stroke-width', hit ? '1.8' : '1');
+      }
+    };
+
+    for (const n of nodes) {
+      const g = el('g', { 'data-node': n.id, tabindex: 0, role: 'link', 'aria-label': n.title }) as SVGElement;
       const isCurrent = n.id === activeId;
       const r = isCurrent ? 8.5 : Math.min(7.5, 4.2 + (n.degree || 0) * 0.55);
 
       if (isCurrent) {
-        g.append(el('circle', { r: r + 5, fill: 'none', stroke: n.color, 'stroke-opacity': 0.55, 'stroke-width': 1.5 }));
+        g.append(el('circle', { r: r + 5, fill: 'none', stroke: n.color, 'stroke-opacity': 0.55, 'stroke-width': 1.5, class: 'pulse' }));
       }
       const circle = el('circle', {
         r,
@@ -150,8 +207,10 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
         'font-size': isCurrent ? '12' : '11',
         'font-weight': isCurrent ? '600' : '400',
         'pointer-events': 'none',
+        class: labelAlways.has(n.id) ? 'lbl' : 'lbl lbl-hover',
       });
-      label.textContent = n.title.length > 16 ? n.title.slice(0, 15) + '…' : n.title;
+      const maxLen = isCurrent ? 16 : many ? 10 : 14;
+      label.textContent = n.title.length > maxLen ? n.title.slice(0, maxLen - 1) + '…' : n.title;
       g.append(circle, label);
       nodeLayer.append(g);
 
@@ -164,56 +223,68 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
         dragging = true;
         moved = false;
         downPos = { x: e.clientX, y: e.clientY };
-        sim.alphaTarget(0.25).restart();
-        n.fx = n.x;
-        n.fy = n.y;
-        (g as Element).setPointerCapture(e.pointerId);
+        g.setPointerCapture(e.pointerId);
       });
 
       g.addEventListener('pointermove', (e) => {
         if (!dragging) return;
-        const dx = e.clientX - downPos.x;
-        const dy = e.clientY - downPos.y;
-        if (Math.hypot(dx, dy) > 4) moved = true;
-        const rect2 = svgEl.getBoundingClientRect();
-        n.fx = (e.clientX - rect2.left - tx) / scale;
-        n.fy = (e.clientY - rect2.top - ty) / scale;
+        if (!moved && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 4) {
+          moved = true;
+          sim.alphaTarget(0.25).restart();
+        }
+        if (!moved) return;
+        const rect = svgEl.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width) * width;
+        const py = ((e.clientY - rect.top) / rect.height) * height;
+        n.fx = (px - tx) / scale;
+        n.fy = (py - ty) / scale;
       });
 
-      g.addEventListener('pointerup', () => {
+      const release = () => {
         if (!dragging) return;
         dragging = false;
         sim.alphaTarget(0);
         n.fx = null;
         n.fy = null;
         if (!moved) window.location.href = `/notes/${n.id}/`;
+      };
+      g.addEventListener('pointerup', release);
+      g.addEventListener('pointercancel', () => {
+        dragging = false;
+        sim.alphaTarget(0);
+        n.fx = null;
+        n.fy = null;
       });
-
-      g.addEventListener('mouseenter', () => {
-        const neighbors = adj.get(n.id) || new Set();
-        for (const item of nodeEls) {
-          const keep = item.n.id === n.id || neighbors.has(item.n.id);
-          item.g.setAttribute('opacity', keep ? '1' : '0.22');
-        }
-        for (const item of linkEls) {
-          const s = typeof item.l.source === 'object' ? item.l.source.id : item.l.source;
-          const t = typeof item.l.target === 'object' ? item.l.target.id : item.l.target;
-          const hit = s === n.id || t === n.id;
-          item.line.setAttribute('stroke', hit ? n.color : 'rgba(255,255,255,0.06)');
-          item.line.setAttribute('stroke-width', hit ? '1.8' : '1');
-        }
+      g.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Enter') window.location.href = `/notes/${n.id}/`;
       });
+      g.addEventListener('mouseenter', () => highlight(n));
+      g.addEventListener('mouseleave', () => highlight(null));
+      g.addEventListener('focus', () => highlight(n));
+      g.addEventListener('blur', () => highlight(null));
 
-      g.addEventListener('mouseleave', () => {
-        for (const item of nodeEls) item.g.setAttribute('opacity', '1');
-        for (const item of linkEls) {
-          item.line.setAttribute('stroke', 'rgba(255,255,255,0.13)');
-          item.line.setAttribute('stroke-width', '1.2');
-        }
-      });
+      nodeEls.push({ g, n });
+    }
 
-      return { g, n };
-    });
+    // 布局稳定后自动缩放到可视范围（小屏尤其需要）
+    const fit = () => {
+      if (userMoved) return;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of nodes) {
+        minX = Math.min(minX, n.x);
+        minY = Math.min(minY, n.y);
+        maxX = Math.max(maxX, n.x);
+        maxY = Math.max(maxY, n.y);
+      }
+      const pad = 40;
+      const bw = maxX - minX + pad * 2;
+      const bh = maxY - minY + pad * 2;
+      const s = Math.min(1, width / bw, height / bh);
+      scale = Math.max(0.35, s);
+      tx = width / 2 - ((minX + maxX) / 2) * scale;
+      ty = height / 2 - ((minY + maxY) / 2) * scale;
+      applyTransform();
+    };
 
     sim.on('tick', () => {
       for (const item of linkEls) {
@@ -226,6 +297,23 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
         item.g.setAttribute('transform', `translate(${item.n.x},${item.n.y})`);
       }
     });
+    sim.on('end', fit);
+
+    resetBtn?.addEventListener('click', () => {
+      userMoved = false;
+      resetBtn.hidden = true;
+      fit();
+    });
+
+    let resizeTimer: number | undefined;
+    new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        measure();
+        (sim.force('center') as any)?.x(width / 2).y(height / 2);
+        sim.alpha(0.3).restart();
+      }, 150);
+    }).observe(svgEl);
   }
 
   document.querySelectorAll('[data-graph-root]').forEach(initGraph);
@@ -233,6 +321,8 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
 
 <style>
   .graph-shell {
+    min-width: 0;
+    container-type: inline-size;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -243,6 +333,7 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     padding: 10px 14px;
     border-bottom: 1px solid var(--border);
     background: rgba(255, 255, 255, 0.02);
@@ -252,11 +343,16 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
     font-size: 13px;
     font-weight: 600;
     color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .graph-hint {
     font-size: 11.5px;
     color: var(--text-dim);
+    flex-shrink: 0;
   }
 
   .graph-canvas-wrap {
@@ -270,6 +366,74 @@ const uid = `graph-${Math.random().toString(36).slice(2, 8)}`;
     height: 100%;
     display: block;
     user-select: none;
+    touch-action: pan-y;
+    cursor: grab;
+  }
+
+  .graph-svg:active {
+    cursor: grabbing;
+  }
+
+  .graph-svg :global([data-node]) {
+    cursor: pointer;
     touch-action: none;
+    outline: none;
+  }
+
+  .graph-svg :global(.lbl-hover) {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .graph-svg :global(.show-label .lbl-hover) {
+    opacity: 1;
+  }
+
+  .graph-svg :global(.pulse) {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: node-pulse 2.4s ease-out infinite;
+  }
+
+  @keyframes node-pulse {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.9;
+    }
+    100% {
+      transform: scale(1.6);
+      opacity: 0;
+    }
+  }
+
+  .graph-reset {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(9, 10, 15, 0.8);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .graph-reset:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  @media (max-width: 640px) {
+    .graph-hint {
+      display: none;
+    }
+  }
+
+  @container (max-width: 420px) {
+    .graph-hint {
+      display: none;
+    }
   }
 </style>
