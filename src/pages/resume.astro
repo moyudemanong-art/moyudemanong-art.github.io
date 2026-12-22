@@ -3,11 +3,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { profile } from '../data/profile';
 ---
 
-<BaseLayout title="简历" description="服务器售后工程师 · 网络与数据中心运维方向个人简历。">
+<BaseLayout title="简历" description="服务器售后工程师 · 网络、IDC 运维与超融合交付方向个人简历。">
   <div class="resume-toolbar no-print">
     <div>
       <h1 class="page-title">在线简历</h1>
-      <p class="page-sub">支持直接浏览，或点击右侧按钮导出为干净的 A4 PDF 文件。</p>
+      <p class="page-sub">已同步更新淮北师范大学专升本录取及天天高速 4 套超融合独立部署经历，支持一键导出 A4 PDF。</p>
     </div>
     <button type="button" class="btn btn-primary" onclick="window.print()">打印 / 导出 PDF</button>
   </div>
@@ -21,24 +21,25 @@ import { profile } from '../data/profile';
       <div class="r-contact">
         <span>常驻：{profile.city}</span>
         <span>邮箱：{profile.email}</span>
-        <span>主页：{profile.github.replace('https://', '')}</span>
+        <span>技术主页：{profile.siteUrl.replace('https://', '')}</span>
       </div>
     </header>
 
     <section class="r-sec">
-      <h3>个人简介</h3>
+      <h3>个人优势与摘要</h3>
       <p class="r-p">{profile.summary}</p>
     </section>
 
     <section class="r-sec">
-      <h3>证书与认证</h3>
-      <ul class="r-ul">
-        {profile.certs.map((c) => (
-          <li>
-            <strong>{c.name}</strong> — {c.done ? `${c.year} 年取得` : c.status}
-          </li>
+      <h3>核心技能</h3>
+      <div class="r-skills">
+        {profile.skills.map((sk) => (
+          <div class="r-skill-row">
+            <strong>{sk.group}：</strong>
+            <span>{sk.items.join('；')}</span>
+          </div>
         ))}
-      </ul>
+      </div>
     </section>
 
     <section class="r-sec">
@@ -76,33 +77,46 @@ import { profile } from '../data/profile';
         </div>
       ))}
       <div class="r-other">
-        <strong>其他参与项目：</strong>
+        <strong>其他参与交付：</strong>
         {profile.otherProjects.join('；')}
       </div>
     </section>
 
     <section class="r-sec">
-      <h3>核心技能</h3>
-      <div class="r-skills">
-        {profile.skills.map((sk) => (
-          <div class="r-skill-row">
-            <strong>{sk.group}：</strong>
-            <span>{sk.items.join('、')}</span>
-          </div>
+      <h3>技术实验与知识沉淀</h3>
+      <ul class="r-ul">
+        {profile.selfPractice.map((item) => (
+          <li>
+            <strong>{item.title}：</strong>
+            {item.detail}
+          </li>
         ))}
-      </div>
+      </ul>
+    </section>
+
+    <section class="r-sec">
+      <h3>证书与认证</h3>
+      <ul class="r-ul">
+        {profile.certs.map((c) => (
+          <li>
+            <strong>{c.name}</strong> — {c.done ? `${c.year} 年取得` : c.status}
+          </li>
+        ))}
+      </ul>
     </section>
 
     <section class="r-sec">
       <h3>教育背景</h3>
-      {profile.education.map((edu) => (
-        <div class="r-row">
-          <span>
-            <strong>{edu.school}</strong> · {edu.major} · {edu.degree}
-          </span>
-          <span class="r-period">{edu.period}</span>
-        </div>
-      ))}
+      <div class="r-edu-list">
+        {profile.education.map((edu) => (
+          <div class="r-row">
+            <span>
+              <strong>{edu.school}</strong> · {edu.major} · {edu.degree}
+            </span>
+            <span class="r-period">{edu.period}</span>
+          </div>
+        ))}
+      </div>
     </section>
   </div>
 </BaseLayout>
@@ -196,6 +210,12 @@ import { profile } from '../data/profile';
     font-size: 14.5px;
   }
 
+  .r-edu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
   .r-period {
     font-family: var(--font-mono);
     font-size: 12.5px;
@@ -253,6 +273,10 @@ import { profile } from '../data/profile';
     .resume-sheet {
       border: 0 !important;
       padding: 0 !important;
+    }
+
+    .r-sec {
+      margin-top: 14px;
     }
 
     .r-sec h3 {
